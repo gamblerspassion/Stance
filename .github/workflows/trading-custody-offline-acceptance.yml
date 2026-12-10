@@ -1,0 +1,60 @@
+name: Trading bot custody offline acceptance (Stance QA host)
+
+on:
+  push:
+    branches:
+      - qa/trading-custody-offline-2026-12-10
+
+permissions:
+  contents: read
+
+concurrency:
+  group: stance-trading-bot-offline-custody
+  cancel-in-progress: true
+
+jobs:
+  offline-custody:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout pinned public trading bot (no host checkout)
+        uses: actions/checkout@v4
+        with:
+          repository: forricherforpoorerllc-spec/v0-raydium-trading-bot
+          ref: 00cf1fe49b373d2620e163fe38f5e5a7fb302a22
+          path: bot
+          persist-credentials: false
+
+      - name: Set up Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Install repository test dependencies, no lifecycle scripts
+        working-directory: bot
+        run: npm ci --ignore-scripts --no-audit --no-fund
+
+      - name: Install bot dependencies, no lifecycle scripts
+        working-directory: bot/src
+        run: npm install --ignore-scripts --no-audit --no-fund
+
+      - name: Compile-check bot TypeScript (no broadcast)
+        working-directory: bot/src
+        env:
+          DRY_RUN: 'true'
+        run: ./node_modules/.bin/tsc --noEmit --project tsconfig.json
+
+      - name: Test wallet custody, journal settlement and crash recovery only
+        working-directory: bot
+        env:
+          DRY_RUN: 'true'
+          NODE_ENV: test
+        run: |
+          ./node_modules/.bin/jest --config jest.config.js --runInBand \
+            tests/unit/custody-crash-boundaries.test.ts \
+            tests/unit/custody-rpc-stress.test.ts \
+            tests/unit/custody-collection-100wallet.test.ts \
+            tests/unit/recovery-session-loader.test.ts \
+            tests/unit/recovery-pid-fence.test.ts \
+            tests/unit/session-identity.test.ts \
+            tests/unit/shutdown-lifecycle.test.ts
